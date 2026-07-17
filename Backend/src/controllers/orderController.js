@@ -1,39 +1,49 @@
-import Service from "../models/Service.js";
-import ServiceOrder from "../models/ServiceOrder.js";
 import crypto from "crypto";
+import supabase from "../config/supabase.js";
 
 // POST /api/orders/create
 export const createOrder = async (req, res) => {
   try {
     const { serviceId, paymentMethod = "upi" } = req.body;
-    const userId = req.user._id;
+    const userId = req.user.id;
 
-    const service = await Service.findById(serviceId);
-    if (!service) {
+    const { data: service, error: serviceErr } = await supabase
+      .from("services")
+      .select("*")
+      .eq("id", serviceId)
+      .maybeSingle();
+
+    if (serviceErr || !service) {
       return res.status(404).json({ success: false, message: "Service not found" });
     }
 
-    const order = new ServiceOrder({
-      user: userId,
-      service: serviceId,
-      amount: service.price,
-      paymentMethod,
-      paymentStatus: "pending",
-    });
+    const orderId = crypto.randomUUID();
+    const { data: order, error: orderErr } = await supabase
+      .from("service_orders")
+      .insert({
+        id: orderId,
+        user_id: userId,
+        service_id: serviceId,
+        amount: service.price,
+        payment_method: paymentMethod,
+        payment_status: "pending",
+      })
+      .select()
+      .single();
 
-    await order.save();
+    if (orderErr) throw orderErr;
 
     res.status(201).json({
       success: true,
       message: "Order created successfully",
       order: {
-        _id: order._id,
+        _id: order.id,
         amount: order.amount,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        createdAt: order.createdAt,
+        paymentMethod: order.payment_method,
+        paymentStatus: order.payment_status,
+        createdAt: order.created_at,
         service: {
-          _id: service._id,
+          _id: service.id,
           name: service.name,
           price: service.price,
         },
@@ -49,32 +59,45 @@ export const createOrder = async (req, res) => {
 export const verifyPayment = async (req, res) => {
   try {
     const { orderId, transactionId } = req.body;
-    const userId = req.user._id;
+    const userId = req.user.id;
 
     if (!orderId) {
       return res.status(400).json({ success: false, message: "Order ID is required" });
     }
 
-    const order = await ServiceOrder.findOne({ _id: orderId, user: userId });
-    if (!order) {
+    const { data: order, error: fetchErr } = await supabase
+      .from("service_orders")
+      .select("*")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (fetchErr || !order) {
       return res.status(404).json({ success: false, message: "Order not found" });
     }
 
-    // Accept transactionId from user (UPI reference number they enter after payment)
     const resolvedTxnId = transactionId || `UPI-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
 
-    order.paymentStatus = "completed";
-    order.transactionId = resolvedTxnId;
-    await order.save();
+    const { data: updatedOrder, error: updateErr } = await supabase
+      .from("service_orders")
+      .update({
+        payment_status: "completed",
+        transaction_id: resolvedTxnId,
+      })
+      .eq("id", orderId)
+      .select()
+      .single();
+
+    if (updateErr) throw updateErr;
 
     res.status(200).json({
       success: true,
       message: "Payment verified successfully",
       order: {
-        _id: order._id,
-        paymentStatus: order.paymentStatus,
-        transactionId: order.transactionId,
-        amount: order.amount,
+        _id: updatedOrder.id,
+        paymentStatus: updatedOrder.payment_status,
+        transactionId: updatedOrder.transaction_id,
+        amount: updatedOrder.amount,
       },
     });
   } catch (error) {
@@ -86,15 +109,30 @@ export const verifyPayment = async (req, res) => {
 // GET /api/orders/history
 export const getPurchaseHistory = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const userId = req.user.id;
 
-    const orders = await ServiceOrder.find({ user: userId })
-      .populate("service", "name description price badge icon")
-      .sort({ createdAt: -1 });
+    const { data: orders, error } = await supabase
+      .from("service_orders")
+      .select("*, service:services(name, description, price, badge, icon)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    const mapped = orders.map((order) => ({
+      _id: order.id,
+      amount: order.amount,
+      paymentMethod: order.payment_method,
+      paymentStatus: order.payment_status,
+      transactionId: order.transaction_id,
+      createdAt: order.created_at,
+      updatedAt: order.updated_at,
+      service: order.service,
+    }));
 
     res.status(200).json({
       success: true,
-      orders,
+      orders: mapped,
     });
   } catch (error) {
     console.error("Error fetching purchase history:", error);

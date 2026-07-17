@@ -4,7 +4,7 @@ import { jsPDF } from "jspdf";
 import { Award, Briefcase, Download, Eye, FileText, Globe, GraduationCap, Layout, Link2, Plus, RefreshCw, Save, Trash2, User } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button, Container, SectionHeader } from "../../components/ui";
-import { resumesApi } from "../../services/api";
+import { resumesApi, authApi } from "../../services/api";
 
 const ResumeDashboard = () => {
   const user = useSelector((state) => state.auth.user);
@@ -75,6 +75,14 @@ const ResumeDashboard = () => {
       return;
     }
     try {
+      let latestUser = user;
+      try {
+        const meResponse = await authApi.me();
+        latestUser = meResponse.data?.user || meResponse.data || user;
+      } catch (err) {
+        console.warn("Could not retrieve latest user profile:", err);
+      }
+
       const { data } = await resumesApi.list(userId);
       const list = data.resumes || [];
       setResumesList(list);
@@ -82,15 +90,15 @@ const ResumeDashboard = () => {
       // Select primary or first resume
       const primary = list.find((r) => r.isPrimary) || list[0];
       if (primary) {
-        setActiveResumeId(primary._id);
-        populateForm(primary);
+        setActiveResumeId(primary._id || primary.id);
+        populateForm(primary, latestUser);
       } else {
         // Initialize with user profile defaults
-        setFullName(user?.name || "");
-        setEmail(user?.email || "");
-        setPhone(user?.phone || "");
-        setLocation(user?.location || "");
-        setSkillsList(user?.skills || []);
+        setFullName(latestUser?.name || "");
+        setEmail(latestUser?.email || "");
+        setPhone(latestUser?.phone || "");
+        setLocation(latestUser?.location || "");
+        setSkillsList(latestUser?.skills || []);
       }
     } catch (error) {
       toast.error("Could not fetch resume records");
@@ -103,21 +111,22 @@ const ResumeDashboard = () => {
     loadResumes();
   }, [userId]);
 
-  const populateForm = (resume) => {
+  const populateForm = (resume, latestUser) => {
+    const userProfile = latestUser || user;
     setTitle(resume.title || "My Professional Resume");
     setTemplate(resume.template || "classic");
 
     const rData = resume.data || {};
     const personal = rData.personalDetails || {};
     
-    setFullName(personal.fullName || user?.name || "");
-    setEmail(personal.email || user?.email || "");
-    setPhone(personal.phone || user?.phone || "");
-    setLocation(personal.location || user?.location || "");
+    setFullName(personal.fullName || userProfile?.name || "");
+    setEmail(personal.email || userProfile?.email || "");
+    setPhone(personal.phone || userProfile?.phone || "");
+    setLocation(personal.location || userProfile?.location || "");
     setCareerObjective(rData.careerObjective || "");
 
     setEducationList(rData.education || []);
-    setSkillsList(rData.skills || []);
+    setSkillsList(rData.skills || userProfile?.skills || []);
     setProjectsList(rData.projects || []);
     setInternshipsList(rData.internships || []);
     setExperienceList(rData.experience || []);

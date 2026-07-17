@@ -7,6 +7,7 @@ import { useDispatch } from "react-redux";
 import { Button, Container } from "../../components/ui";
 import { authApi, otpApi } from "../../services/api";
 import { loginSuccess } from "../../redux/authSlice";
+import { signInWithProvider } from "../../services/supabaseAuth";
 import logoImg from "../../assets/images/logo.png";
 
 import "./Register.css";
@@ -14,9 +15,22 @@ const Register = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const handleGoogleLogin = () => {
-    const backendUrl = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
-    window.location.href = `${backendUrl}/auth/google`;
+  const handleGoogleLogin = async () => {
+    try {
+      console.log("[Supabase OAuth] Initiating Google sign-up/in...");
+      await signInWithProvider("google");
+    } catch (err) {
+      toast.error("Failed to start Google login");
+    }
+  };
+
+  const handleLinkedInLogin = async () => {
+    try {
+      console.log("[Supabase OAuth] Initiating LinkedIn sign-up/in...");
+      await signInWithProvider("linkedin");
+    } catch (err) {
+      toast.error("Failed to start LinkedIn login");
+    }
   };
 
   const [formData, setFormData] = useState({
@@ -245,7 +259,7 @@ const Register = () => {
               type="button"
               variant="secondary"
               className="w-full"
-              onClick={() => toast("LinkedIn sign up UI is ready; OAuth credentials are not configured yet.")}
+              onClick={handleLinkedInLogin}
             >
               <span className="font-bold">in</span>
               Continue with LinkedIn

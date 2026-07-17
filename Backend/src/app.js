@@ -22,6 +22,7 @@ import interviewQuestionsRoutes from "./routes/interviewQuestionsRoutes.js";
 import testRoutes from "./routes/testRoutes.js";
 import resultRoutes from "./routes/resultRoutes.js";
 import certificateRoutes from "./routes/certificateRoutes.js";
+import supabaseAuthTestRoutes from "./routes/supabaseAuthTestRoutes.js";
 import passport from "passport";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 
@@ -29,8 +30,8 @@ const app = express();
 
 app.use(helmet());
 app.use(xss());
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 app.use(passport.initialize());
 app.use(
@@ -60,6 +61,7 @@ app.use("/api/interview-questions", interviewQuestionsRoutes);
 app.use("/api/tests", testRoutes);
 app.use("/api/results", resultRoutes);
 app.use("/api/certificates", certificateRoutes);
+app.use("/api/supabase-auth-test", supabaseAuthTestRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

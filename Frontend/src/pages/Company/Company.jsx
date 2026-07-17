@@ -4,10 +4,56 @@ import { Briefcase, Filter, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import CompanyCard from "../../components/CompanyCard/CompanyCard";
 import { Container, Button } from "../../components/ui";
-import { companies as demoCompanies } from "../../data/mockData";
 import { companiesApi } from "../../services/api";
 
 import "./Company.css";
+
+const parseCompanyData = (company) => {
+  if (!company) return {};
+  const descText = company.description || "";
+  
+  const indMatch = descText.match(/\[Industry:\s*([^\]]+)\]/);
+  const sizeMatch = descText.match(/\[Size:\s*([^\]]+)\]/);
+  const liMatch = descText.match(/\[LinkedIn:\s*([^\]]+)\]/);
+  const twMatch = descText.match(/\[Twitter:\s*([^\]]+)\]/);
+  const fbMatch = descText.match(/\[Facebook:\s*([^\]]+)\]/);
+  const igMatch = descText.match(/\[Instagram:\s*([^\]]+)\]/);
+  const fdMatch = descText.match(/\[Founded:\s*([^\]]+)\]/);
+  const bnMatch = descText.match(/\[Banner:\s*([^\]]+)\]/);
+
+  const industry = indMatch ? indMatch[1] : (company.industry || company.category || "IT & Software");
+  const size = sizeMatch ? sizeMatch[1] : (company.company_size || company.size || "10-50 employees");
+  const linkedin = liMatch ? liMatch[1] : "";
+  const twitter = twMatch ? twMatch[1] : "";
+  const facebook = fbMatch ? fbMatch[1] : "";
+  const instagram = igMatch ? igMatch[1] : "";
+  const founded = fdMatch ? fdMatch[1] : "";
+  const banner = bnMatch ? bnMatch[1] : "";
+
+  const cleanDescription = descText
+    .replace(/\[Industry:\s*[^\]]+\]/g, "")
+    .replace(/\[Size:\s*[^\]]+\]/g, "")
+    .replace(/\[LinkedIn:\s*[^\]]+\]/g, "")
+    .replace(/\[Twitter:\s*[^\]]+\]/g, "")
+    .replace(/\[Facebook:\s*[^\]]+\]/g, "")
+    .replace(/\[Instagram:\s*[^\]]+\]/g, "")
+    .replace(/\[Founded:\s*[^\]]+\]/g, "")
+    .replace(/\[Banner:\s*[^\]]+\]/g, "")
+    .trim();
+
+  return {
+    ...company,
+    industry,
+    companySize: size,
+    linkedin,
+    twitter,
+    facebook,
+    instagram,
+    founded,
+    banner,
+    cleanDescription: cleanDescription || "Explore company details, open roles, and hiring activity.",
+  };
+};
 
 const Companies = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -20,9 +66,11 @@ const Companies = () => {
     const loadCompanies = async () => {
       try {
         const { data } = await companiesApi.list();
-        setCompanies(Array.isArray(data) ? data : []);
+        const rawList = Array.isArray(data) ? data : [];
+        const parsedList = rawList.map(parseCompanyData);
+        setCompanies(parsedList);
       } catch {
-        toast("Showing demo companies because the API is unavailable");
+        toast.error("Failed to load companies. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -31,11 +79,11 @@ const Companies = () => {
     loadCompanies();
   }, []);
 
-  const sourceCompanies = companies.length ? companies : demoCompanies;
-  const categories = ["All", ...new Set(sourceCompanies.map((company) => company.industry || company.category || "Technology"))];
+  const sourceCompanies = companies;
+  const categories = ["All", ...new Set(sourceCompanies.map((company) => company.industry || "Technology"))];
   const filteredCompanies = sourceCompanies.filter((company) => {
-    const text = `${company.name} ${company.description || ""}`.toLowerCase();
-    const category = company.industry || company.category || "Technology";
+    const text = `${company.name} ${company.cleanDescription || ""}`.toLowerCase();
+    const category = company.industry || "Technology";
     return text.includes(searchTerm.toLowerCase()) && (selectedCategory === "All" || category === selectedCategory);
   });
 

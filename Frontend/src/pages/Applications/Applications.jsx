@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { applications as demoApplications } from "../../data/mockData";
 import { applicationsApi } from "../../services/api";
 import { Badge, Button, Container, SectionHeader } from "../../components/ui";
 
@@ -53,24 +52,26 @@ const Applications = () => {
 
   const withdraw = async (applicationId) => {
     if (!applicationId) {
-      toast.success("Demo application withdrawn");
+      toast.error("Cannot withdraw: invalid application ID");
       return;
     }
-    await applicationsApi.updateStatus(applicationId, "withdrawn");
-    toast.success("Application withdrawn");
-    loadApplications();
+    try {
+      await applicationsApi.updateStatus(applicationId, "withdrawn");
+      toast.success("Application withdrawn");
+      loadApplications();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not withdraw application");
+    }
   };
 
-  const rows = applications.length
-    ? applications.map((application) => ({
+  const rows = applications.map((application) => ({
         id: application._id,
         jobId: application.job?._id,
         title: application.job?.title || "Job",
         company: application.job?.company?.name || "Company",
         date: new Date(application.createdAt).toLocaleDateString(),
         status: application.status,
-      }))
-    : demoApplications.map((application) => ({ ...application, status: application.status.toLowerCase() }));
+      }));
 
   return (
     <section className="section-pad">

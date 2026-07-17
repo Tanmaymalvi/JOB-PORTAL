@@ -37,6 +37,9 @@ export const authApi = {
 
   resetPassword: (payload) =>
     api.post("/auth/reset-password", payload),
+
+  supabaseLogin: (payload) =>
+    api.post("/auth/supabase-login", payload),
 };
 
 // ================= OTP =================

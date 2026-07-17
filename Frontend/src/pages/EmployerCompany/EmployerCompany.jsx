@@ -28,6 +28,10 @@ const EmployerCompany = () => {
   const [companySize, setCompanySize] = useState("10-50 employees");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [twitterUrl, setTwitterUrl] = useState("");
+  const [facebookUrl, setFacebookUrl] = useState("");
+  const [instagramUrl, setInstagramUrl] = useState("");
+  const [foundedYear, setFoundedYear] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
 
   const loadCompanyProfile = async () => {
     if (!userId) {
@@ -43,7 +47,7 @@ const EmployerCompany = () => {
       const myCompany = list.find((c) => c.owner === userId || c.owner?._id === userId);
       
       if (myCompany) {
-        setCompanyId(myCompany._id);
+        setCompanyId(myCompany._id || myCompany.id);
         setName(myCompany.name || "");
         setWebsite(myCompany.website || "");
         setLocation(myCompany.location || "");
@@ -55,11 +59,19 @@ const EmployerCompany = () => {
         const sizeMatch = descText.match(/\[Size:\s*([^\]]+)\]/);
         const liMatch = descText.match(/\[LinkedIn:\s*([^\]]+)\]/);
         const twMatch = descText.match(/\[Twitter:\s*([^\]]+)\]/);
+        const fbMatch = descText.match(/\[Facebook:\s*([^\]]+)\]/);
+        const igMatch = descText.match(/\[Instagram:\s*([^\]]+)\]/);
+        const fdMatch = descText.match(/\[Founded:\s*([^\]]+)\]/);
+        const bnMatch = descText.match(/\[Banner:\s*([^\]]+)\]/);
 
         setIndustryType(indMatch ? indMatch[1] : "IT & Software");
         setCompanySize(sizeMatch ? sizeMatch[1] : "10-50 employees");
         setLinkedinUrl(liMatch ? liMatch[1] : "");
         setTwitterUrl(twMatch ? twMatch[1] : "");
+        setFacebookUrl(fbMatch ? fbMatch[1] : "");
+        setInstagramUrl(igMatch ? igMatch[1] : "");
+        setFoundedYear(fdMatch ? fdMatch[1] : "");
+        setBannerUrl(bnMatch ? bnMatch[1] : "");
 
         // Extract clean description
         const cleanDesc = descText
@@ -67,6 +79,10 @@ const EmployerCompany = () => {
           .replace(/\[Size:\s*[^\]]+\]/g, "")
           .replace(/\[LinkedIn:\s*[^\]]+\]/g, "")
           .replace(/\[Twitter:\s*[^\]]+\]/g, "")
+          .replace(/\[Facebook:\s*[^\]]+\]/g, "")
+          .replace(/\[Instagram:\s*[^\]]+\]/g, "")
+          .replace(/\[Founded:\s*[^\]]+\]/g, "")
+          .replace(/\[Banner:\s*[^\]]+\]/g, "")
           .trim();
         setDescription(cleanDesc);
       }
@@ -101,30 +117,23 @@ const EmployerCompany = () => {
       setSubmitting(true);
 
       // Serialize custom fields into description string
-      const serializedDescription = `[Industry: ${industryType}] [Size: ${companySize}] [LinkedIn: ${linkedinUrl}] [Twitter: ${twitterUrl}]\n\n${description}`;
+      const serializedDescription = `[Industry: ${industryType}] [Size: ${companySize}] [LinkedIn: ${linkedinUrl}] [Twitter: ${twitterUrl}] [Facebook: ${facebookUrl}] [Instagram: ${instagramUrl}] [Founded: ${foundedYear}] [Banner: ${bannerUrl}]\n\n${description}`;
+
+      const formData = new FormData();
+      formData.append("name", name);
+      formData.append("website", website);
+      formData.append("location", location);
+      formData.append("description", serializedDescription);
+      if (logoFile) {
+        formData.append("logo", logoFile);
+      }
 
       if (companyId) {
-        // Update existing company profile (JSON payload)
-        const payload = {
-          name,
-          website,
-          location,
-          description: serializedDescription,
-        };
-        // If logo file was selected, we can convert it to base64 or keep existing. Since backend PATCH doesn't handle upload, we keep the logo or send base64 if supported, but let's just keep the existing logo path or warn them.
-        await companiesApi.update(companyId, payload);
+        // Update existing company profile (use multipart FormData to allow logo update)
+        await companiesApi.update(companyId, formData);
         toast.success("Company profile updated successfully!");
       } else {
-        // Create new company profile (FormData multipart for logo file)
-        const formData = new FormData();
-        formData.append("name", name);
-        formData.append("website", website);
-        formData.append("location", location);
-        formData.append("description", serializedDescription);
-        if (logoFile) {
-          formData.append("logo", logoFile);
-        }
-
+        // Create new company profile
         await companiesApi.create(formData);
         toast.success("Company profile created successfully!");
       }
@@ -276,6 +285,50 @@ const EmployerCompany = () => {
                 onChange={(e) => setTwitterUrl(e.target.value)}
                 className="mt-2 min-h-12 w-full rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 px-4 text-sm outline-none"
                 placeholder="https://twitter.com/company"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Facebook URL</span>
+              <input 
+                type="text" 
+                value={facebookUrl}
+                onChange={(e) => setFacebookUrl(e.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 px-4 text-sm outline-none"
+                placeholder="https://facebook.com/company"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Instagram URL</span>
+              <input 
+                type="text" 
+                value={instagramUrl}
+                onChange={(e) => setInstagramUrl(e.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 px-4 text-sm outline-none"
+                placeholder="https://instagram.com/company"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Founded Year</span>
+              <input 
+                type="text" 
+                value={foundedYear}
+                onChange={(e) => setFoundedYear(e.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 px-4 text-sm outline-none"
+                placeholder="e.g. 2015"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Banner URL</span>
+              <input 
+                type="text" 
+                value={bannerUrl}
+                onChange={(e) => setBannerUrl(e.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 px-4 text-sm outline-none"
+                placeholder="https://example.com/banner.png"
               />
             </label>
 

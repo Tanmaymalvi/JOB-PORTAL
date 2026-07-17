@@ -7,6 +7,6 @@ const router = express.Router();
 
 router.get("/", listCompanies);
 router.post("/", protect, authorize("employer", "admin"), upload.single("logo"), createCompany);
-router.patch("/:id", protect, authorize("employer", "admin"), updateCompany);
+router.patch("/:id", protect, authorize("employer", "admin"), upload.single("logo"), updateCompany);
 
 export default router;

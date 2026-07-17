@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Award, Briefcase, GraduationCap, MapPin, Plus, Save, Trash2, Upload, User as UserIcon, Star, RefreshCw } from "lucide-react";
+import { Award, Briefcase, GraduationCap, MapPin, Plus, Save, Trash2, Upload, User as UserIcon, Star, RefreshCw, Link2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button, Container, SectionHeader } from "../../components/ui";
 import { resumesApi, certificatesApi } from "../../services/api";
@@ -40,6 +40,13 @@ const Profile = () => {
   const [expCompany, setExpCompany] = useState("");
   const [expDuration, setExpDuration] = useState("");
   const [expDescription, setExpDescription] = useState("");
+
+  // Social Links
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [portfolioUrl, setPortfolioUrl] = useState("");
+  const [leetcodeUrl, setLeetcodeUrl] = useState("");
+  const [hackerrankUrl, setHackerrankUrl] = useState("");
 
   // Resume Upload
   const [uploadTitle, setUploadTitle] = useState("My Resume File");
@@ -96,6 +103,14 @@ const Profile = () => {
         
         // Experience
         setExperienceList(resumeData.experience || []);
+
+        // Social Links
+        const social = resumeData.socialLinks || [];
+        setLinkedinUrl(social.find((s) => s.platform === "LinkedIn")?.url || "");
+        setGithubUrl(social.find((s) => s.platform === "GitHub")?.url || "");
+        setPortfolioUrl(social.find((s) => s.platform === "Portfolio")?.url || "");
+        setLeetcodeUrl(social.find((s) => s.platform === "LeetCode")?.url || "");
+        setHackerrankUrl(social.find((s) => s.platform === "HackerRank")?.url || "");
       } else {
         // No resume exists, initialize form fields from User account details
         setFullName(user?.name || "");
@@ -103,6 +118,11 @@ const Profile = () => {
         setPhone(user?.phone || "");
         setLocation(user?.location || "");
         setSkills(user?.skills || []);
+        setLinkedinUrl("");
+        setGithubUrl("");
+        setPortfolioUrl("");
+        setLeetcodeUrl("");
+        setHackerrankUrl("");
       }
     } catch (error) {
       console.error("Error loading profile:", error);
@@ -201,6 +221,14 @@ const Profile = () => {
         }
       }
 
+      const socialLinksArray = [
+        { platform: "LinkedIn", url: linkedinUrl },
+        { platform: "GitHub", url: githubUrl },
+        { platform: "Portfolio", url: portfolioUrl },
+        { platform: "LeetCode", url: leetcodeUrl },
+        { platform: "HackerRank", url: hackerrankUrl },
+      ].filter((item) => item.url.trim() !== "");
+
       const payloadData = {
         personalDetails: {
           fullName,
@@ -218,7 +246,7 @@ const Profile = () => {
         certifications: primaryResume?.data?.certifications || [],
         achievements: primaryResume?.data?.achievements || [],
         languages: primaryResume?.data?.languages || [],
-        socialLinks: primaryResume?.data?.socialLinks || [],
+        socialLinks: socialLinksArray,
       };
 
       if (primaryResume) {
@@ -301,6 +329,22 @@ const Profile = () => {
     }
   };
 
+  const calculateCompletion = () => {
+    let score = 0;
+    if (fullName && fullName.trim()) score += 10;
+    if (email && email.trim()) score += 10;
+    if (phone && phone.trim()) score += 10;
+    if (location && location.trim()) score += 10;
+    if (bio && bio.trim()) score += 10;
+    if (avatar) score += 10;
+    if (collegeName || degree || branch || (educationList && educationList.length > 0)) score += 15;
+    if (skills && skills.length > 0) score += 10;
+    if (experienceList && experienceList.length > 0) score += 10;
+    if (linkedinUrl || githubUrl || portfolioUrl || leetcodeUrl || hackerrankUrl) score += 15;
+    return score;
+  };
+  const completionPercentage = calculateCompletion();
+
   if (!user) {
     return (
       <section className="section-pad">
@@ -347,6 +391,20 @@ const Profile = () => {
               <p className="text-xs text-teal-700 dark:text-teal-300 font-semibold tracking-wider mt-1 uppercase">
                 {degree ? `${degree} in ${branch || "Branch"}` : "Student Profile"}
               </p>
+
+              {/* Profile Completion percentage */}
+              <div className="mt-5 text-left bg-slate-50 dark:bg-white/5 p-3 rounded-2xl border border-slate-100 dark:border-white/5">
+                <div className="flex justify-between text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  <span>Profile Completion</span>
+                  <span className="text-teal-700 dark:text-teal-400">{completionPercentage}%</span>
+                </div>
+                <div className="h-2 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-teal-700 transition-all duration-500" 
+                    style={{ width: `${completionPercentage}%` }}
+                  />
+                </div>
+              </div>
               
               <label className="mt-5 block">
                 <span className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/5 hover:border-teal-400 dark:hover:border-teal-500/30 hover:text-teal-700 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">
@@ -363,7 +421,8 @@ const Profile = () => {
                 { id: "education", label: "Education & Skills", icon: GraduationCap },
                 { id: "experience", label: "Work Experience", icon: Briefcase },
                 { id: "resumes", label: "Resume Files", icon: Award },
-                { id: "certificates", label: "My Certificates", icon: Star }
+                { id: "certificates", label: "My Certificates", icon: Star },
+                { id: "socials", label: "Social Links", icon: Link2 }
               ].map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -702,6 +761,65 @@ const Profile = () => {
                           <Button to="/interview-prep" className="mt-4 px-4 text-xs">Browse Assessments</Button>
                         </div>
                       )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Tab: Social Links */}
+                {activeTab === "socials" && (
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-bold text-slate-950 dark:text-white border-b border-slate-100 dark:border-white/5 pb-3">Social Links</h3>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">LinkedIn URL</span>
+                        <input 
+                          type="text"
+                          value={linkedinUrl}
+                          onChange={(e) => setLinkedinUrl(e.target.value)}
+                          className="mt-2 min-h-12 w-full rounded-xl bg-white dark:bg-white/10 px-4 text-sm border border-slate-100 dark:border-white/5 outline-none focus:border-teal-500" 
+                          placeholder="https://linkedin.com/in/username"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">GitHub URL</span>
+                        <input 
+                          type="text"
+                          value={githubUrl}
+                          onChange={(e) => setGithubUrl(e.target.value)}
+                          className="mt-2 min-h-12 w-full rounded-xl bg-white dark:bg-white/10 px-4 text-sm border border-slate-100 dark:border-white/5 outline-none focus:border-teal-500" 
+                          placeholder="https://github.com/username"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Portfolio URL</span>
+                        <input 
+                          type="text"
+                          value={portfolioUrl}
+                          onChange={(e) => setPortfolioUrl(e.target.value)}
+                          className="mt-2 min-h-12 w-full rounded-xl bg-white dark:bg-white/10 px-4 text-sm border border-slate-100 dark:border-white/5 outline-none focus:border-teal-500" 
+                          placeholder="https://myportfolio.com"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">LeetCode URL</span>
+                        <input 
+                          type="text"
+                          value={leetcodeUrl}
+                          onChange={(e) => setLeetcodeUrl(e.target.value)}
+                          className="mt-2 min-h-12 w-full rounded-xl bg-white dark:bg-white/10 px-4 text-sm border border-slate-100 dark:border-white/5 outline-none focus:border-teal-500" 
+                          placeholder="https://leetcode.com/username"
+                        />
+                      </label>
+                      <label className="block sm:col-span-2">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">HackerRank URL</span>
+                        <input 
+                          type="text"
+                          value={hackerrankUrl}
+                          onChange={(e) => setHackerrankUrl(e.target.value)}
+                          className="mt-2 min-h-12 w-full rounded-xl bg-white dark:bg-white/10 px-4 text-sm border border-slate-100 dark:border-white/5 outline-none focus:border-teal-500" 
+                          placeholder="https://hackerrank.com/username"
+                        />
+                      </label>
                     </div>
                   </div>
                 )}

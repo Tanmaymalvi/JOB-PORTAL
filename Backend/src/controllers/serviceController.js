@@ -1,5 +1,5 @@
-import Service from "../models/Service.js";
-import Order from "../models/Order.js";
+import crypto from "crypto";
+import supabase from "../config/supabase.js";
 
 const defaultServices = [
   { name: "Resume Builder", description: "Create professional resumes with templates and downloads.", price: 0, category: "resume", features: ["ATS-ready sections", "Multiple templates", "Download support"], icon: "FileText", badge: "Free" },
@@ -15,11 +15,46 @@ const defaultServices = [
 
 export const getAllServices = async (req, res) => {
   try {
-    let services = await Service.find({ isActive: true }).sort({ createdAt: -1 });
-    if (!services.length) {
-      services = await Service.insertMany(defaultServices);
+    let { data: services, error } = await supabase
+      .from("services")
+      .select("*")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    if (!services || !services.length) {
+      console.log("Seeding default services into Supabase...");
+      const seeded = defaultServices.map((s) => ({
+        id: crypto.randomUUID(),
+        name: s.name,
+        description: s.description,
+        price: s.price,
+        category: s.category,
+        features: s.features || [],
+        icon: s.icon,
+        badge: s.badge,
+        is_active: true,
+      }));
+
+      const { data: newServices, error: seedError } = await supabase
+        .from("services")
+        .insert(seeded)
+        .select();
+
+      if (seedError) throw seedError;
+      services = newServices;
     }
-    res.status(200).json({ services });
+
+    const mapped = services.map((s) => ({
+      ...s,
+      _id: s.id,
+      isActive: s.is_active,
+      createdAt: s.created_at,
+      updatedAt: s.updated_at,
+    }));
+
+    res.status(200).json({ services: mapped });
   } catch (error) {
     console.error("Error fetching services:", error);
     res.status(500).json({ message: "Failed to fetch services" });
@@ -29,13 +64,26 @@ export const getAllServices = async (req, res) => {
 export const getServiceById = async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const service = await Service.findById(serviceId);
+    const { data: service, error } = await supabase
+      .from("services")
+      .select("*")
+      .eq("id", serviceId)
+      .maybeSingle();
 
+    if (error) throw error;
     if (!service) {
       return res.status(404).json({ message: "Service not found" });
     }
 
-    res.status(200).json({ service });
+    const mapped = {
+      ...service,
+      _id: service.id,
+      isActive: service.is_active,
+      createdAt: service.created_at,
+      updatedAt: service.updated_at,
+    };
+
+    res.status(200).json({ service: mapped });
   } catch (error) {
     console.error("Error fetching service:", error);
     res.status(500).json({ message: "Failed to fetch service" });
@@ -45,19 +93,35 @@ export const getServiceById = async (req, res) => {
 export const createService = async (req, res) => {
   try {
     const { name, description, price, category, features, icon, badge } = req.body;
+    const id = crypto.randomUUID();
 
-    const service = new Service({
-      name,
-      description,
-      price,
-      category,
-      features,
-      icon,
-      badge,
-    });
+    const { data: service, error } = await supabase
+      .from("services")
+      .insert({
+        id,
+        name,
+        description,
+        price,
+        category,
+        features: features || [],
+        icon,
+        badge,
+        is_active: true,
+      })
+      .select()
+      .single();
 
-    await service.save();
-    res.status(201).json({ message: "Service created successfully", service });
+    if (error) throw error;
+
+    const mapped = {
+      ...service,
+      _id: service.id,
+      isActive: service.is_active,
+      createdAt: service.created_at,
+      updatedAt: service.updated_at,
+    };
+
+    res.status(201).json({ message: "Service created successfully", service: mapped });
   } catch (error) {
     console.error("Error creating service:", error);
     res.status(500).json({ message: "Failed to create service" });
@@ -67,28 +131,47 @@ export const createService = async (req, res) => {
 export const purchaseService = async (req, res) => {
   try {
     const { serviceId } = req.body;
-    const userId = req.user._id;
+    const userId = req.user.id;
 
-    const service = await Service.findById(serviceId);
+    const { data: service, error } = await supabase
+      .from("services")
+      .select("*")
+      .eq("id", serviceId)
+      .maybeSingle();
 
-    if (!service) {
+    if (error || !service) {
       return res.status(404).json({ message: "Service not found" });
     }
 
-    // Create order
-    const order = new Order({
-      userId,
-      serviceId,
-      amount: service.price,
-      status: "pending",
-    });
+    // Create order in Supabase
+    const orderId = crypto.randomUUID();
+    const { data: order, error: orderError } = await supabase
+      .from("orders")
+      .insert({
+        id: orderId,
+        user_id: userId,
+        service_id: serviceId,
+        amount: service.price,
+        status: "pending",
+      })
+      .select()
+      .single();
 
-    await order.save();
+    if (orderError) throw orderError;
 
-    res.status(201).json({ 
+    const mapped = {
+      ...order,
+      userId: order.user_id,
+      serviceId: order.service_id,
+      createdAt: order.created_at,
+      updatedAt: order.updated_at,
+      _id: order.id,
+    };
+
+    res.status(201).json({
       message: "Order created successfully",
-      order,
-      paymentUrl: `/api/services/payment/${order._id}`
+      order: mapped,
+      paymentUrl: `/api/services/payment/${order.id}`,
     });
   } catch (error) {
     console.error("Error purchasing service:", error);

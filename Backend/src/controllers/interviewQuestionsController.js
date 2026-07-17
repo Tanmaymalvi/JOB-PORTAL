@@ -1,4 +1,5 @@
-import InterviewQuestion from "../models/InterviewQuestion.js";
+import crypto from "crypto";
+import supabase from "../config/supabase.js";
 
 // ─── Seed Data ─────────────────────────────────────────────────────────────
 const seedQuestions = [
@@ -187,10 +188,35 @@ const seedQuestions = [
 
 // ─── Seed if empty ─────────────────────────────────────────────────────────
 const seedIfEmpty = async () => {
-  const count = await InterviewQuestion.countDocuments();
-  if (count === 0) {
-    await InterviewQuestion.insertMany(seedQuestions);
-    console.log("✅ Interview questions seeded successfully");
+  try {
+    const { count, error } = await supabase
+      .from("interview_questions")
+      .select("*", { count: "exact", head: true });
+
+    if (error) throw error;
+
+    if (count === 0) {
+      console.log("Seeding interview questions into Supabase...");
+      const formatted = seedQuestions.map((q) => ({
+        id: crypto.randomUUID(),
+        category: q.category,
+        question: q.question,
+        answer: q.answer,
+        difficulty: q.difficulty,
+        tags: q.tags || [],
+        company: q.company || "",
+        role: q.role || "",
+      }));
+
+      const { error: insertErr } = await supabase
+        .from("interview_questions")
+        .insert(formatted);
+
+      if (insertErr) throw insertErr;
+      console.log("✅ Interview questions seeded successfully");
+    }
+  } catch (err) {
+    console.error("Failed to seed interview questions:", err.message);
   }
 };
 
@@ -198,7 +224,12 @@ const seedIfEmpty = async () => {
 export const getAllQuestions = async (req, res) => {
   try {
     await seedIfEmpty();
-    const questions = await InterviewQuestion.find().sort({ createdAt: -1 });
+    const { data: questions, error } = await supabase
+      .from("interview_questions")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
     res.status(200).json({ success: true, questions });
   } catch (error) {
     console.error("Error fetching questions:", error);
@@ -215,7 +246,14 @@ export const getByCategory = async (req, res) => {
     if (!valid.includes(category)) {
       return res.status(400).json({ success: false, message: "Invalid category" });
     }
-    const questions = await InterviewQuestion.find({ category }).sort({ createdAt: -1 });
+
+    const { data: questions, error } = await supabase
+      .from("interview_questions")
+      .select("*")
+      .eq("category", category)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
     res.status(200).json({ success: true, questions });
   } catch (error) {
     console.error("Error fetching by category:", error);
@@ -232,23 +270,19 @@ export const searchQuestions = async (req, res) => {
       return res.status(400).json({ success: false, message: "Query parameter is required" });
     }
 
-    const regex = new RegExp(query.trim(), "i");
-
-    const filter = {
-      $or: [
-        { question: regex },
-        { answer: regex },
-        { tags: regex },
-        { company: regex },
-        { category: regex },
-      ],
-    };
+    const term = query.trim();
+    let builder = supabase.from("interview_questions").select("*");
 
     if (category && ["hr", "technical", "aptitude", "experience"].includes(category)) {
-      filter.category = category;
+      builder = builder.eq("category", category);
     }
 
-    const questions = await InterviewQuestion.find(filter).sort({ createdAt: -1 });
+    builder = builder.or(`question.ilike.%${term}%,answer.ilike.%${term}%,company.ilike.%${term}%,category.ilike.%${term}%,tags.cs.{${term}}`);
+    builder = builder.order("created_at", { ascending: false });
+
+    const { data: questions, error } = await builder;
+    if (error) throw error;
+
     res.status(200).json({ success: true, questions });
   } catch (error) {
     console.error("Error searching questions:", error);
@@ -265,15 +299,23 @@ export const createQuestion = async (req, res) => {
       return res.status(400).json({ success: false, message: "Category, question, and answer are required" });
     }
 
-    const newQ = await InterviewQuestion.create({
-      category,
-      question,
-      answer,
-      difficulty: difficulty || "Medium",
-      tags: Array.isArray(tags) ? tags : (tags ? tags.split(",").map((t) => t.trim()) : []),
-      company: company || "",
-      role: role || "",
-    });
+    const id = crypto.randomUUID();
+    const { data: newQ, error } = await supabase
+      .from("interview_questions")
+      .insert({
+        id,
+        category,
+        question,
+        answer,
+        difficulty: difficulty || "Medium",
+        tags: Array.isArray(tags) ? tags : (tags ? tags.split(",").map((t) => t.trim()) : []),
+        company: company || "",
+        role: role || "",
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
 
     res.status(201).json({ success: true, message: "Question created", question: newQ });
   } catch (error) {
@@ -288,21 +330,25 @@ export const updateQuestion = async (req, res) => {
     const { id } = req.params;
     const { category, question, answer, difficulty, tags, company, role } = req.body;
 
-    const update = {
-      ...(category && { category }),
-      ...(question && { question }),
-      ...(answer && { answer }),
-      ...(difficulty && { difficulty }),
-      ...(company !== undefined && { company }),
-      ...(role !== undefined && { role }),
-    };
-
+    const update = {};
+    if (category !== undefined) update.category = category;
+    if (question !== undefined) update.question = question;
+    if (answer !== undefined) update.answer = answer;
+    if (difficulty !== undefined) update.difficulty = difficulty;
+    if (company !== undefined) update.company = company;
+    if (role !== undefined) update.role = role;
     if (tags !== undefined) {
       update.tags = Array.isArray(tags) ? tags : tags.split(",").map((t) => t.trim());
     }
 
-    const updated = await InterviewQuestion.findByIdAndUpdate(id, update, { new: true, runValidators: true });
+    const { data: updated, error } = await supabase
+      .from("interview_questions")
+      .update(update)
+      .eq("id", id)
+      .select()
+      .maybeSingle();
 
+    if (error) throw error;
     if (!updated) {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
@@ -318,8 +364,14 @@ export const updateQuestion = async (req, res) => {
 export const deleteQuestion = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted = await InterviewQuestion.findByIdAndDelete(id);
+    const { data: deleted, error } = await supabase
+      .from("interview_questions")
+      .delete()
+      .eq("id", id)
+      .select()
+      .maybeSingle();
 
+    if (error) throw error;
     if (!deleted) {
       return res.status(404).json({ success: false, message: "Question not found" });
     }

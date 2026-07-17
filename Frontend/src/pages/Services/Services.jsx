@@ -118,7 +118,9 @@ const services = [
   },
 ];
 
-const isMongoId = (value) => /^[a-f\d]{24}$/i.test(value || "");
+const isMongoId = (value) => 
+  /^[a-f\d]{24}$/i.test(value || "") || 
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || "");
 
 const iconMap = {
   FileText,
@@ -245,7 +247,7 @@ const Services = () => {
         const { data } = await servicesApi.list();
         setApiServices(Array.isArray(data) ? data : data.services || []);
       } catch {
-        toast("Showing demo services because the API is unavailable");
+        toast.error("Could not load services from server. Showing default services.");
       } finally {
         setLoading(false);
       }
@@ -293,7 +295,7 @@ const Services = () => {
       return;
     }
     if (!isMongoId(service.id)) {
-      toast.success("Demo service selected. Add this service in the admin panel to create a real order.");
+      toast.error("This is a built-in service template. Admin must add it to the store before purchase.");
       return;
     }
 

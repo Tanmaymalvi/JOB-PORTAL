@@ -60,7 +60,9 @@ const serviceDetails = {
 const slugify = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 export const getServiceDetail = (idOrTitle) => serviceDetails[idOrTitle] || serviceDetails[slugify(idOrTitle || "")];
-const isMongoId = (value) => /^[a-f\d]{24}$/i.test(value || "");
+const isMongoId = (value) => 
+  /^[a-f\d]{24}$/i.test(value || "") || 
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || "");
 const normalizeApiService = (service) => service ? ({
   icon: FileText,
   title: service.name,

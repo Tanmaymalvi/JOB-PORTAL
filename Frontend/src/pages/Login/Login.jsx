@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { Button, Container } from "../../components/ui";
 import { authApi, otpApi } from "../../services/api";
 import { loginSuccess } from "../../redux/authSlice";
+import { signInWithProvider } from "../../services/supabaseAuth";
 import logoImg from "../../assets/images/logo.png";
 import logoIcon from "../../assets/images/logo_icon.png";
 
@@ -37,14 +38,49 @@ const Login = () => {
         }
       };
       checkOAuth();
+    } else if (params.get("oauth") === "supabase") {
+      const handleSupabaseOAuth = async () => {
+        try {
+          const { default: supabase } = await import("../../lib/supabase");
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session && session.access_token) {
+            console.log("[Supabase OAuth Frontend] Exchanging Supabase session token with Backend...");
+            const { data } = await authApi.supabaseLogin({ token: session.access_token });
+            if (data.success && data.user) {
+              finishLogin(data.user);
+            } else {
+              toast.error("OAuth authentication failed. Please try again.");
+            }
+          } else {
+            toast.error("No active Supabase session found.");
+          }
+        } catch (err) {
+          console.error("Supabase OAuth error:", err);
+          toast.error(err.response?.data?.message || "OAuth authentication failed.");
+        }
+      };
+      handleSupabaseOAuth();
     } else if (params.get("error")) {
       toast.error(params.get("error"));
     }
   }, []);
 
-  const handleGoogleLogin = () => {
-    const backendUrl = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
-    window.location.href = `${backendUrl}/auth/google`;
+  const handleGoogleLogin = async () => {
+    try {
+      console.log("[Supabase OAuth] Initiating Google sign-in...");
+      await signInWithProvider("google");
+    } catch (err) {
+      toast.error("Failed to start Google login");
+    }
+  };
+
+  const handleLinkedInLogin = async () => {
+    try {
+      console.log("[Supabase OAuth] Initiating LinkedIn sign-in...");
+      await signInWithProvider("linkedin");
+    } catch (err) {
+      toast.error("Failed to start LinkedIn login");
+    }
   };
 
   const handleChange = (event) => {
@@ -65,7 +101,14 @@ const Login = () => {
       const { data } = await authApi.login({ email: formData.email, password: formData.password });
       finishLogin(data.user);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Login failed");
+      const errData = error.response?.data;
+      if (errData?.noPassword) {
+        // Account has no password (migrated) — switch to OTP mode
+        toast.error("This account has no password. Switching to OTP login...", { duration: 4000 });
+        setMode("otp");
+      } else {
+        toast.error(errData?.message || "Login failed");
+      }
     } finally {
       setLoading(false);
     }
@@ -246,7 +289,7 @@ const Login = () => {
             <Button type="button" variant="secondary" onClick={handleGoogleLogin}>
               <Globe2 size={17} /> Google
             </Button>
-            <Button type="button" variant="secondary" onClick={() => toast("LinkedIn login UI is ready; OAuth credentials are not configured yet.")}>
+            <Button type="button" variant="secondary" onClick={handleLinkedInLogin}>
               <span className="font-bold">in</span> LinkedIn
             </Button>
           </div>

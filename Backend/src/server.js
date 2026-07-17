@@ -2,11 +2,12 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import app from "./app.js";
-import connectDB from "./config/db.js";
+import { testSupabaseConnection } from "./config/supabase.js";
 
 const PORT = process.env.PORT || 5000;
 
-connectDB().then(() => {
+const startServer = async () => {
+  await testSupabaseConnection();
   const server = app.listen(PORT, () => {
     console.log(`CareerNest API running on port ${PORT}`);
   });
@@ -20,4 +21,6 @@ connectDB().then(() => {
     console.error(`Server failed to start: ${error.message}`);
     process.exit(1);
   });
-});
+};
+
+startServer();

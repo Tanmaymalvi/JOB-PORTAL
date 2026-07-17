@@ -1,18 +1,27 @@
-import Job from "../models/Job.js";
-import Company from "../models/Company.js";
-import User from "../models/User.js";
-import Application from "../models/Application.js";
+import supabase from "../config/supabase.js";
 
 export const getStats = async (req, res) => {
   try {
-    const [totalJobs, totalCompanies, totalUsers, totalApplications, acceptedApplications] =
+    const [jobsCountRes, companiesCountRes, usersCountRes, appsCountRes, acceptedCountRes] =
       await Promise.all([
-        Job.countDocuments({ status: "active" }),
-        Company.countDocuments({ status: "verified" }),
-        User.countDocuments(),
-        Application.countDocuments(),
-        Application.countDocuments({ status: "accepted" }),
+        supabase.from("jobs").select("id", { count: "exact", head: true }).eq("status", "active"),
+        supabase.from("companies").select("id", { count: "exact", head: true }).eq("status", "verified"),
+        supabase.from("users").select("id", { count: "exact", head: true }),
+        supabase.from("applications").select("id", { count: "exact", head: true }),
+        supabase.from("applications").select("id", { count: "exact", head: true }).eq("status", "accepted"),
       ]);
+
+    if (jobsCountRes.error) throw jobsCountRes.error;
+    if (companiesCountRes.error) throw companiesCountRes.error;
+    if (usersCountRes.error) throw usersCountRes.error;
+    if (appsCountRes.error) throw appsCountRes.error;
+    if (acceptedCountRes.error) throw acceptedCountRes.error;
+
+    const totalJobs = jobsCountRes.count || 0;
+    const totalCompanies = companiesCountRes.count || 0;
+    const totalUsers = usersCountRes.count || 0;
+    const totalApplications = appsCountRes.count || 0;
+    const acceptedApplications = acceptedCountRes.count || 0;
 
     // satisfactionRate = percentage of accepted applications out of total
     // Fall back to 98 if there is not enough data yet (< 10 applications)

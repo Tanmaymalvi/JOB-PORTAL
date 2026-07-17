@@ -9,7 +9,9 @@ import { getCompanyLogo } from "../../utils/logos";
 import "./JobCard.css";
 
 const getJobId = (job) => job._id || job.id;
-const isMongoId = (value) => /^[a-f\d]{24}$/i.test(value || "");
+const isMongoId = (value) => 
+  /^[a-f\d]{24}$/i.test(value || "") || 
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || "");
 const companyName = (job) => (typeof job.company === "object" ? job.company?.name : job.company) || "Company";
 const postedLabel = (job) => job.posted || (job.createdAt ? new Date(job.createdAt).toLocaleDateString() : "Recently posted");
 const applicantsLabel = (job) => job.applicants ?? job.openPositions ?? 0;
@@ -28,7 +30,7 @@ const JobCard = ({ job, compact = false }) => {
       return;
     }
     if (!isMongoId(jobId)) {
-      toast.success("Demo job saved for this session");
+      toast.error("This job is not in the database. Browse real jobs to save.");
       return;
     }
 

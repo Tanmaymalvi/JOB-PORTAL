@@ -1,5 +1,12 @@
 import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import supabase from "../config/supabase.js";
+
+const mongoIdToUuid = (id) => {
+  if (!id) return null;
+  const hex = String(id);
+  if (hex.length !== 24) return id;
+  return `00000000-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}-${hex.substring(12)}`;
+};
 
 export const protect = async (req, res, next) => {
   try {
@@ -8,7 +15,6 @@ export const protect = async (req, res, next) => {
       : null;
     const token = req.cookies?.jwt || bearerToken;
 
-    // Token nasel tar crash karu naka
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -16,7 +22,6 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    // Token verify
     if (!process.env.JWT_SECRET) {
       return res.status(500).json({
         success: false,
@@ -25,18 +30,30 @@ export const protect = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = mongoIdToUuid(decoded.userId);
 
-    // User fetch kara
-    const user = await User.findById(decoded.userId).select("-password");
+    // Fetch user from Supabase users table
+    const { data: user, error: userError } = await supabase
+      .from("users")
+      .select("*")
+      .eq("id", userId)
+      .single();
 
-    if (!user) {
+    if (userError || !user) {
       return res.status(401).json({
         success: false,
         message: "User not found",
       });
     }
 
-    req.user = user;
+    // Attach user profile with legacy compatible fields
+    req.user = {
+      ...user,
+      _id: decoded.userId,
+      authProvider: user.auth_provider,
+      profilePhoto: user.profile_photo,
+      isVerified: user.is_verified,
+    };
     return next();
 
   } catch (error) {
@@ -50,7 +67,6 @@ export const protect = async (req, res, next) => {
 export const authorize =
   (...roles) =>
   (req, res, next) => {
-
     if (!req.user) {
       return res.status(401).json({
         success: false,

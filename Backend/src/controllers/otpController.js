@@ -1,9 +1,9 @@
 import dotenv from "dotenv";
 dotenv.config();
 
+import crypto from "crypto";
 import nodemailer from "nodemailer";
-import OTP from "../models/OTP.js";
-import User from "../models/User.js";
+import supabase from "../config/supabase.js";
 
 // Email transporter
 const transporter = nodemailer.createTransport({
@@ -39,7 +39,11 @@ export const sendOTP = async (req, res) => {
 
     // Registration check
     if (purpose === "registration") {
-      const exists = await User.findOne({ email });
+      const { data: exists } = await supabase
+        .from("users")
+        .select("id")
+        .eq("email", email.toLowerCase())
+        .maybeSingle();
 
       if (exists) {
         return res.status(400).json({
@@ -49,11 +53,12 @@ export const sendOTP = async (req, res) => {
     }
 
     // Login / Reset check
-    if (
-      purpose === "password-reset" ||
-      purpose === "login"
-    ) {
-      const exists = await User.findOne({ email });
+    if (purpose === "password-reset" || purpose === "login") {
+      const { data: exists } = await supabase
+        .from("users")
+        .select("id")
+        .eq("email", email.toLowerCase())
+        .maybeSingle();
 
       if (!exists) {
         return res.status(404).json({
@@ -63,21 +68,28 @@ export const sendOTP = async (req, res) => {
     }
 
     // Generate OTP
-    const otp = Math.floor(
-      100000 + Math.random() * 900000
-    ).toString();
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
     // Delete old OTPs
-    await OTP.deleteMany({ email, purpose });
+    await supabase
+      .from("otps")
+      .delete()
+      .eq("email", email.toLowerCase())
+      .eq("purpose", purpose);
 
     // Save new OTP
-    await OTP.create({
-      email,
-      otp,
-      purpose,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-      verified: false,
-    });
+    const { error: insertError } = await supabase
+      .from("otps")
+      .insert({
+        id: crypto.randomUUID(),
+        email: email.toLowerCase(),
+        otp,
+        purpose,
+        expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        verified: false,
+      });
+
+    if (insertError) throw insertError;
 
     // Email template
     const mailOptions = {
@@ -124,11 +136,13 @@ export const verifyOTP = async (req, res) => {
       });
     }
 
-    const otpRecord = await OTP.findOne({
-      email,
-      otp,
-      purpose,
-    });
+        const { data: otpRecord } = await supabase
+      .from("otps")
+      .select("*")
+      .eq("email", email.toLowerCase())
+      .eq("otp", String(otp))
+      .eq("purpose", purpose)
+      .maybeSingle();
 
     if (!otpRecord) {
       return res.status(400).json({
@@ -136,16 +150,23 @@ export const verifyOTP = async (req, res) => {
       });
     }
 
-    if (new Date() > otpRecord.expiresAt) {
-      await OTP.deleteOne({ _id: otpRecord._id });
+    if (Date.now() > new Date(otpRecord.expires_at).getTime()) {
+      await supabase
+        .from("otps")
+        .delete()
+        .eq("id", otpRecord.id);
 
       return res.status(400).json({
         message: "OTP expired",
       });
     }
 
-    otpRecord.verified = true;
-    await otpRecord.save();
+    const { error: updateError } = await supabase
+      .from("otps")
+      .update({ verified: true })
+      .eq("id", otpRecord.id);
+
+    if (updateError) throw updateError;
 
     return res.status(200).json({
       success: true,
