@@ -44,21 +44,6 @@ export const register = async (req, res) => {
       });
     }
 
-    // Check if OTP verified
-    const { data: verifiedOtp } = await supabase
-      .from("otps")
-      .select("*")
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "registration")
-      .eq("verified", true)
-      .maybeSingle();
-
-    if (!verifiedOtp || Date.now() > new Date(verifiedOtp.expires_at).getTime()) {
-      return res.status(400).json({
-        message: "Please verify your email OTP before creating an account",
-      });
-    }
-
     // Hash password
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -84,13 +69,6 @@ export const register = async (req, res) => {
     }
 
     generateToken(res, user.id);
-
-    // Delete registration OTPs
-    await supabase
-      .from("otps")
-      .delete()
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "registration");
 
     return res.status(201).json({
       success: true,
@@ -149,7 +127,7 @@ export const login = async (req, res) => {
         }
       } else {
         return res.status(401).json({
-          message: "This account was imported and has no password set. Please use OTP Login or reset your password via Forgot Password.",
+          message: "This account was imported and has no password set. Please reset your password.",
           noPassword: true,
         });
       }
@@ -168,50 +146,6 @@ export const login = async (req, res) => {
     });
   } catch (error) {
     console.error("[Login] Unexpected error:", error);
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-export const otpLogin = async (req, res) => {
-  try {
-    const { email } = req.body;
-
-    const { data: verifiedOtp } = await supabase
-      .from("otps")
-      .select("*")
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "login")
-      .eq("verified", true)
-      .maybeSingle();
-
-    if (!verifiedOtp || Date.now() > new Date(verifiedOtp.expires_at).getTime()) {
-      return res.status(400).json({ message: "Please verify login OTP first" });
-    }
-
-    const { data: user } = await supabase
-      .from("users")
-      .select("*")
-      .eq("email", email.toLowerCase())
-      .maybeSingle();
-
-    if (!user) {
-      return res.status(404).json({ message: "No account found with this email" });
-    }
-
-    generateToken(res, user.id);
-
-    // Delete login OTPs
-    await supabase
-      .from("otps")
-      .delete()
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "login");
-
-    return res.status(200).json({
-      success: true,
-      user: userResponse(user),
-    });
-  } catch (error) {
     return res.status(500).json({ message: error.message });
   }
 };
@@ -235,60 +169,7 @@ export const me = async (req, res) => {
   res.status(200).json(userResponse(req.user));
 };
 
-// ================= RESET PASSWORD =================
-
-export const resetPassword = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ message: "Email and new password are required" });
-    }
-
-    const { data: verifiedOtp } = await supabase
-      .from("otps")
-      .select("*")
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "password-reset")
-      .eq("verified", true)
-      .maybeSingle();
-
-    if (!verifiedOtp || Date.now() > new Date(verifiedOtp.expires_at).getTime()) {
-      return res.status(400).json({ message: "Please verify password reset OTP first" });
-    }
-
-    const { data: user } = await supabase
-      .from("users")
-      .select("*")
-      .eq("email", email.toLowerCase())
-      .maybeSingle();
-
-    if (!user) {
-      return res.status(404).json({ message: "No account found with this email" });
-    }
-
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    const { error: updateError } = await supabase
-      .from("users")
-      .update({ password: hashedPassword })
-      .eq("id", user.id);
-
-    if (updateError) throw updateError;
-
-    // Delete password reset OTPs
-    await supabase
-      .from("otps")
-      .delete()
-      .eq("email", email.toLowerCase())
-      .eq("purpose", "password-reset");
-
-    res.status(200).json({ message: "Password reset successfully" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
+// ================= SUPABASE OAUTH LOGIN =================
 
 export const supabaseLogin = async (req, res) => {
   try {

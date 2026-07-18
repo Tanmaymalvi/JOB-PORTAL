@@ -10,9 +10,6 @@ const api = axios.create({
 export const authApi = {
   login: (payload) => api.post("/auth/login", payload),
 
-  otpLogin: (payload) =>
-    api.post("/auth/otp-login", payload),
-
   register: (payload) =>
     api.post("/auth/register", payload),
 
@@ -35,19 +32,8 @@ export const authApi = {
     }
   },
 
-  resetPassword: (payload) =>
-    api.post("/auth/reset-password", payload),
-
   supabaseLogin: (payload) =>
     api.post("/auth/supabase-login", payload),
-};
-
-// ================= OTP =================
-
-export const otpApi = {
-  send: (payload) => api.post("/otp/send", payload),
-
-  verify: (payload) => api.post("/otp/verify", payload),
 };
 
 // ================= JOBS =================

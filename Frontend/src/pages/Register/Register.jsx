@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Globe2 } from "lucide-react";
 import { useDispatch } from "react-redux";
 
 import { Button, Container } from "../../components/ui";
-import { authApi, otpApi } from "../../services/api";
+import { authApi } from "../../services/api";
 import { loginSuccess } from "../../redux/authSlice";
 import { signInWithProvider } from "../../services/supabaseAuth";
 import logoImg from "../../assets/images/logo.png";
 
 import "./Register.css";
+
 const Register = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -42,8 +43,6 @@ const Register = () => {
   });
 
   const [loading, setLoading] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
 
   const handleChange = (e) => {
     setFormData({
@@ -62,31 +61,6 @@ const Register = () => {
 
     try {
       setLoading(true);
-      await otpApi.send({
-        email: formData.email,
-        purpose: "registration",
-      });
-      setOtpSent(true);
-      toast.success("OTP sent to your email");
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not send OTP");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyAndCreate = async (e) => {
-    e.preventDefault();
-
-    try {
-      setLoading(true);
-
-      await otpApi.verify({
-        email: formData.email,
-        otp,
-        purpose: "registration",
-      });
-
       const { data } = await authApi.register({
         name: formData.fullname,
         email: formData.email,
@@ -98,7 +72,7 @@ const Register = () => {
       toast.success("Registration successful");
       navigate(data.user?.role === "admin" ? "/admin" : data.user?.role === "employer" ? "/employer/dashboard" : "/student/dashboard");
     } catch (error) {
-      toast.error(error.response?.data?.message || "OTP verification failed");
+      toast.error(error.response?.data?.message || "Registration failed");
     } finally {
       setLoading(false);
     }
@@ -122,18 +96,15 @@ const Register = () => {
           </h1>
         </div>
 
-        {!otpSent ? (
-          <form
-            onSubmit={handleRegister}
-            className="glass grid gap-4 rounded-3xl p-6 sm:grid-cols-2 sm:p-8"
-          >
+        <form
+          onSubmit={handleRegister}
+          className="glass grid gap-4 rounded-3xl p-6 sm:grid-cols-2 sm:p-8"
+        >
           {/* Full Name */}
-
           <label className="block">
-            <span className="text-sm font-semibold">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               Full Name
             </span>
-
             <input
               type="text"
               name="fullname"
@@ -146,12 +117,10 @@ const Register = () => {
           </label>
 
           {/* Email */}
-
           <label className="block">
-            <span className="text-sm font-semibold">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               Email
             </span>
-
             <input
               type="email"
               name="email"
@@ -164,12 +133,10 @@ const Register = () => {
           </label>
 
           {/* Password */}
-
           <label className="block">
-            <span className="text-sm font-semibold">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               Password
             </span>
-
             <input
               type="password"
               name="password"
@@ -182,12 +149,10 @@ const Register = () => {
           </label>
 
           {/* Confirm Password */}
-
           <label className="block">
-            <span className="text-sm font-semibold">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               Confirm Password
             </span>
-
             <input
               type="password"
               name="confirmPassword"
@@ -200,12 +165,10 @@ const Register = () => {
           </label>
 
           {/* Role */}
-
           <label className="block sm:col-span-2">
-            <span className="text-sm font-semibold">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               I am registering as
             </span>
-
             <div className="mt-1.5 grid gap-3 sm:grid-cols-2">
               {["student", "employer"].map((role) => (
                 <label
@@ -219,7 +182,6 @@ const Register = () => {
                     checked={formData.role === role}
                     onChange={handleChange}
                   />
-
                   {role === "student" ? "Student" : "Employer"}
                 </label>
               ))}
@@ -227,21 +189,18 @@ const Register = () => {
           </label>
 
           {/* Terms */}
-
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm sm:col-span-2 text-slate-700 dark:text-slate-300">
             <input type="checkbox" required />
             I accept the terms and privacy policy
           </label>
 
           {/* Submit */}
-
           <Button
             type="submit"
             className="sm:col-span-2"
+            disabled={loading}
           >
-            {loading
-              ? "Sending OTP..."
-              : "Send OTP"}
+            {loading ? "Creating Account..." : "Create Account"}
           </Button>
 
           <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
@@ -268,7 +227,6 @@ const Register = () => {
 
           <p className="text-center text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">
             Already have an account?
-
             <Link
               className="ml-2 font-bold text-teal-700 dark:text-teal-300"
               to="/login"
@@ -276,23 +234,7 @@ const Register = () => {
               Login
             </Link>
           </p>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyAndCreate} className="glass mx-auto grid max-w-xl gap-4 rounded-3xl p-6 sm:p-8">
-            <div>
-              <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Verify your email</h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Enter the 6-digit OTP sent to {formData.email}.</p>
-            </div>
-            <label>
-              <span className="text-sm font-semibold">OTP</span>
-              <input value={otp} onChange={(event) => setOtp(event.target.value)} maxLength={6} required className="mt-1.5 min-h-11 w-full rounded-xl bg-white px-4 text-sm outline-none dark:bg-white/10" />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Button type="submit">{loading ? "Verifying..." : "Verify & Create Account"}</Button>
-              <Button type="button" variant="secondary" onClick={handleRegister}>Resend OTP</Button>
-            </div>
-          </form>
-        )}
+        </form>
       </Container>
     </section>
   );

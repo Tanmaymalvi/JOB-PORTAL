@@ -1,7 +1,7 @@
 import express from "express";
 import passport from "../config/passport.js";
 import generateToken from "../utils/generateToken.js";
-import { login, logout, me, otpLogin, register, resetPassword, supabaseLogin } from "../controllers/authController.js";
+import { login, logout, me, register, supabaseLogin } from "../controllers/authController.js";
 import { protect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -29,9 +29,7 @@ router.get(
 
 router.post("/register", register);
 router.post("/login", login);
-router.post("/otp-login", otpLogin);
 router.post("/logout", logout);
-router.post("/reset-password", resetPassword);
 router.post("/supabase-login", supabaseLogin);
 router.get("/me", protect, me);
 

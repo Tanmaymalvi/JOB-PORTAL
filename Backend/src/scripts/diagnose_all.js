@@ -26,7 +26,6 @@ async function run() {
   const sKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   console.log("  SUPABASE_SERVICE_ROLE_KEY:", sKey ? `"${sKey.substring(0,20)}..." (${sKey.length} chars, starts with space: ${sKey.startsWith(' ')})` : "MISSING");
   console.log("  JWT_SECRET:", process.env.JWT_SECRET === "your_jwt_secret_key_here" ? "⚠️  PLACEHOLDER (insecure but functional)" : process.env.JWT_SECRET ? "SET (custom)" : "MISSING");
-  console.log("  EMAIL_USER:", process.env.EMAIL_USER || "MISSING");
   console.log("  PORT:", process.env.PORT || "5000 (default)");
   console.log("  CLIENT_URL:", process.env.CLIENT_URL || "MISSING");
 
@@ -89,17 +88,6 @@ async function run() {
     console.log("  Can find user by JWT userId:", found ? "✔" : "❌");
   } else {
     console.log("  No local-auth users with passwords found to test JWT");
-  }
-
-  // 6. Test OTPs table
-  console.log("\n[OTPS TABLE]");
-  const { count: otpCount, error: otpErr } = await supabase
-    .from("otps")
-    .select("*", { count: "exact", head: true });
-  if (otpErr) {
-    console.error("  ❌ Cannot query otps table:", otpErr.message);
-  } else {
-    console.log("  Total OTPs in table:", otpCount);
   }
 
   console.log("\n=== DIAGNOSTIC COMPLETE ===");

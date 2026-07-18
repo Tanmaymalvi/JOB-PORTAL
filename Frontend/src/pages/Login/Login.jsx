@@ -1,25 +1,24 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Globe2, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { Globe2, LockKeyhole, Mail } from "lucide-react";
 import { motion } from "framer-motion";
 import { useDispatch } from "react-redux";
 import toast from "react-hot-toast";
 
 import { Button, Container } from "../../components/ui";
-import { authApi, otpApi } from "../../services/api";
+import { authApi } from "../../services/api";
 import { loginSuccess } from "../../redux/authSlice";
 import { signInWithProvider } from "../../services/supabaseAuth";
 import logoImg from "../../assets/images/logo.png";
 import logoIcon from "../../assets/images/logo_icon.png";
 
 import "./Login.css";
+
 const Login = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const [mode, setMode] = useState("password");
-  const [formData, setFormData] = useState({ email: "", password: "", otp: "", remember: false });
-  const [otpSent, setOtpSent] = useState(false);
+  const [formData, setFormData] = useState({ email: "", password: "", remember: false });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -102,44 +101,7 @@ const Login = () => {
       finishLogin(data.user);
     } catch (error) {
       const errData = error.response?.data;
-      if (errData?.noPassword) {
-        // Account has no password (migrated) — switch to OTP mode
-        toast.error("This account has no password. Switching to OTP login...", { duration: 4000 });
-        setMode("otp");
-      } else {
-        toast.error(errData?.message || "Login failed");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const sendLoginOtp = async () => {
-    if (!formData.email) {
-      toast.error("Enter your email first");
-      return;
-    }
-    setLoading(true);
-    try {
-      await otpApi.send({ email: formData.email, purpose: "login" });
-      setOtpSent(true);
-      toast.success("OTP sent to your email");
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not send OTP");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOtpLogin = async (event) => {
-    event.preventDefault();
-    setLoading(true);
-    try {
-      await otpApi.verify({ email: formData.email, otp: formData.otp, purpose: "login" });
-      const { data } = await authApi.otpLogin({ email: formData.email });
-      finishLogin(data.user);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "OTP login failed");
+      toast.error(errData?.message || "Login failed");
     } finally {
       setLoading(false);
     }
@@ -175,16 +137,7 @@ const Login = () => {
         </motion.div>
 
         <form
-          onSubmit={
-            mode === "password"
-              ? handlePasswordLogin
-              : otpSent
-              ? handleOtpLogin
-              : (e) => {
-                  e.preventDefault();
-                  sendLoginOtp();
-                }
-          }
+          onSubmit={handlePasswordLogin}
           className="glass rounded-3xl p-6 sm:p-8"
         >
           <div className="mb-6 flex flex-col items-center">
@@ -195,39 +148,6 @@ const Login = () => {
             />
           </div>
 
-          <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-white p-1 dark:bg-white/10">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("password");
-                setOtpSent(false);
-                setFormData((prev) => ({ ...prev, otp: "" }));
-              }}
-              className={`rounded-xl px-4 py-3 text-sm font-semibold ${
-                mode === "password"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              Password
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("otp");
-                setOtpSent(false);
-                setFormData((prev) => ({ ...prev, otp: "" }));
-              }}
-              className={`rounded-xl px-4 py-3 text-sm font-semibold ${
-                mode === "otp"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              OTP Login
-            </button>
-          </div>
-
           <label className="block">
             <span className="text-sm font-semibold">Email</span>
             <span className="mt-1.5 flex min-h-11 items-center gap-3 rounded-xl bg-white px-4 dark:bg-white/10">
@@ -236,54 +156,23 @@ const Login = () => {
             </span>
           </label>
 
-          {mode === "password" && (
-            <label className="mt-4 block">
-              <span className="text-sm font-semibold">Password</span>
-              <span className="mt-1.5 flex min-h-11 items-center gap-3 rounded-xl bg-white px-4 dark:bg-white/10">
-                <LockKeyhole size={18} className="text-teal-700" />
-                <input type="password" name="password" value={formData.password} onChange={handleChange} className="w-full bg-transparent text-sm outline-none" placeholder="Password" required />
-              </span>
-            </label>
-          )}
-
-          {mode === "otp" && otpSent && (
-            <label className="mt-4 block">
-              <span className="text-sm font-semibold">OTP</span>
-              <span className="mt-1.5 flex min-h-11 items-center gap-3 rounded-xl bg-white px-4 dark:bg-white/10">
-                <ShieldCheck size={18} className="text-teal-700" />
-                <input
-                  type="text"
-                  name="otp"
-                  value={formData.otp}
-                  onChange={handleChange}
-                  className="w-full bg-transparent text-sm outline-none"
-                  placeholder="6-digit OTP"
-                  required
-                  autoComplete="one-time-code"
-                />
-              </span>
-            </label>
-          )}
+          <label className="mt-4 block">
+            <span className="text-sm font-semibold">Password</span>
+            <span className="mt-1.5 flex min-h-11 items-center gap-3 rounded-xl bg-white px-4 dark:bg-white/10">
+              <LockKeyhole size={18} className="text-teal-700" />
+              <input type="password" name="password" value={formData.password} onChange={handleChange} className="w-full bg-transparent text-sm outline-none" placeholder="Password" required />
+            </span>
+          </label>
 
           <div className="mt-4 flex items-center justify-between text-sm">
             <label className="flex items-center gap-2">
               <input name="remember" type="checkbox" checked={formData.remember} onChange={handleChange} />
               Remember me
             </label>
-            {mode === "password" && (
-              <Link to="/forgot-password" className="font-semibold text-teal-700 dark:text-teal-300">Forgot password?</Link>
-            )}
+            <Link to="/forgot-password" className="font-semibold text-teal-700 dark:text-teal-300">Forgot password?</Link>
           </div>
 
-          {mode === "otp" && !otpSent ? (
-            <Button type="submit" className="mt-5 w-full">{loading ? "Sending..." : "Send OTP"}</Button>
-          ) : (
-            <Button type="submit" className="mt-5 w-full">{loading ? "Please wait..." : mode === "password" ? "Login" : "Verify OTP & Login"}</Button>
-          )}
-
-          {mode === "otp" && otpSent ? (
-            <Button type="button" variant="secondary" onClick={sendLoginOtp} className="mt-3 w-full">Resend OTP</Button>
-          ) : null}
+          <Button type="submit" className="mt-5 w-full">{loading ? "Please wait..." : "Login"}</Button>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Button type="button" variant="secondary" onClick={handleGoogleLogin}>
