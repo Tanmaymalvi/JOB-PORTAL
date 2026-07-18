@@ -2,45 +2,18 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import crypto from "crypto";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import supabase from "../config/supabase.js";
 
-// ================= EMAIL TRANSPORTER =================
-
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASSWORD,
-  },
-});
-
-// SMTP Connection Test
-transporter.verify((error, success) => {
-  if (error) {
-    console.error("❌ SMTP Error:", error);
-  } else {
-    console.log("✅ SMTP Server is ready to send emails");
-  }
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 // ================= SEND OTP =================
 
 export const sendOTP = async (req, res) => {
-  console.log("\n===============================");
-  console.log("🚀 SEND OTP API HIT");
-  console.log("===============================\n");
+  console.log("START SEND OTP");
 
   try {
-    console.log("EMAIL_USER:", process.env.EMAIL_USER);
-    console.log(
-      "EMAIL_PASSWORD:",
-      process.env.EMAIL_PASSWORD ? "Loaded ✅" : "Missing ❌"
-    );
-
     const { email, purpose } = req.body;
-
-    console.log("Request Body:", req.body);
 
     if (!email || !purpose) {
       return res.status(400).json({
@@ -49,57 +22,52 @@ export const sendOTP = async (req, res) => {
       });
     }
 
+    const lowerEmail = email.toLowerCase();
+
     // ================= USER CHECK =================
 
-    if (purpose === "registration") {
-      const { data: exists } = await supabase
-        .from("users")
-        .select("id")
-        .eq("email", email.toLowerCase())
-        .maybeSingle();
+    const { data: exists } = await supabase
+      .from("users")
+      .select("id")
+      .eq("email", lowerEmail)
+      .maybeSingle();
 
+    if (purpose === "registration") {
       if (exists) {
         return res.status(400).json({
           success: false,
           message: "User already exists",
         });
       }
-    }
-
-    if (purpose === "password-reset" || purpose === "login") {
-      const { data: exists } = await supabase
-        .from("users")
-        .select("id")
-        .eq("email", email.toLowerCase())
-        .maybeSingle();
-
-      console.log("User Exists:", exists);
-
+    } else if (purpose === "password-reset" || purpose === "login") {
       if (!exists) {
         return res.status(404).json({
           success: false,
           message: "No account found with this email",
         });
       }
+      console.log("User Found");
     }
 
-    // ================= OTP =================
+    // ================= GENERATE OTP =================
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    console.log("OTP Generated");
 
-    console.log("Generated OTP:", otp);
-
+    // Delete existing OTPs for the same email and purpose
     await supabase
       .from("otps")
       .delete()
-      .eq("email", email.toLowerCase())
+      .eq("email", lowerEmail)
       .eq("purpose", purpose);
+
+    // ================= SAVE OTP =================
 
     const { error: insertError } = await supabase
       .from("otps")
       .insert({
         id: crypto.randomUUID(),
-        email: email.toLowerCase(),
+        email: lowerEmail,
         otp,
         purpose,
         expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
@@ -111,31 +79,36 @@ export const sendOTP = async (req, res) => {
       throw insertError;
     }
 
-    console.log("✅ OTP saved to database");
+    console.log("OTP Saved");
 
-    // ================= EMAIL =================
+    // ================= SEND EMAIL =================
 
-    const mailOptions = {
-      from: `"CareerNest" <${process.env.EMAIL_USER}>`,
-      to: email,
+    console.log("Sending Email");
+
+    const { data, error: sendError } = await resend.emails.send({
+      from: process.env.EMAIL_FROM,
+      to: lowerEmail,
       subject: "CareerNest OTP Verification",
       html: `
-        <div style="font-family:Arial,sans-serif;padding:20px">
-          <h2>CareerNest OTP Verification</h2>
-          <p>Your OTP is:</p>
-          <h1 style="color:#14b8a6">${otp}</h1>
-          <p>This OTP is valid for 5 minutes.</p>
-          <p>Please do not share it with anyone.</p>
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+          <h2 style="color: #0f172a; margin-top: 0;">CareerNest</h2>
+          <p style="color: #334155; font-size: 16px;">Your OTP is:</p>
+          <div style="background-color: #f1f5f9; padding: 15px; border-radius: 6px; text-align: center; margin: 20px 0;">
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #0284c7;">${otp}</span>
+          </div>
+          <p style="color: #64748b; font-size: 14px;">Valid for 5 minutes.</p>
+          <p style="color: #ef4444; font-weight: 500; font-size: 14px;">Do not share this OTP.</p>
         </div>
       `,
-    };
+      text: `CareerNest\n\nYour OTP is:\n\n${otp}\n\nValid for 5 minutes.\n\nDo not share this OTP.`
+    });
 
-    console.log("📧 Sending Email...");
+    if (sendError) {
+      console.error("Resend API Error details:", sendError);
+      throw sendError;
+    }
 
-    const info = await transporter.sendMail(mailOptions);
-
-    console.log("✅ Email Sent Successfully");
-    console.log(info);
+    console.log("Email Sent Successfully");
 
     return res.status(200).json({
       success: true,
@@ -143,13 +116,8 @@ export const sendOTP = async (req, res) => {
     });
 
   } catch (error) {
-
-    console.error("\n=======================");
-    console.error("❌ OTP SEND ERROR");
-    console.error("=======================\n");
-
+    console.log("Error Sending Email");
     console.error(error);
-
     return res.status(500).json({
       success: false,
       message: "Failed to send OTP",
@@ -162,9 +130,6 @@ export const sendOTP = async (req, res) => {
 
 export const verifyOTP = async (req, res) => {
   try {
-
-    console.log("VERIFY OTP REQUEST:", req.body);
-
     const { email, otp, purpose } = req.body;
 
     if (!email || !otp || !purpose) {
@@ -174,10 +139,12 @@ export const verifyOTP = async (req, res) => {
       });
     }
 
+    const lowerEmail = email.toLowerCase();
+
     const { data: otpRecord } = await supabase
       .from("otps")
       .select("*")
-      .eq("email", email.toLowerCase())
+      .eq("email", lowerEmail)
       .eq("otp", String(otp))
       .eq("purpose", purpose)
       .maybeSingle();
@@ -190,7 +157,6 @@ export const verifyOTP = async (req, res) => {
     }
 
     if (Date.now() > new Date(otpRecord.expires_at).getTime()) {
-
       await supabase
         .from("otps")
         .delete()
@@ -217,9 +183,7 @@ export const verifyOTP = async (req, res) => {
     });
 
   } catch (error) {
-
     console.error("VERIFY OTP ERROR:", error);
-
     return res.status(500).json({
       success: false,
       message: "Failed to verify OTP",
