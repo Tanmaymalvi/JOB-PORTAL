@@ -27,15 +27,39 @@ import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 
 const app = express();
 
+app.set("trust proxy", 1);
+
 app.use(helmet());
 app.use(xss());
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 app.use(passport.initialize());
+
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
+].filter(Boolean).map(url => url.replace(/\/$/, ""));
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || ["http://localhost:5174", "http://localhost:5173"],
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, postman, curl)
+      if (!origin) return callback(null, true);
+      
+      const cleanOrigin = origin.replace(/\/$/, "");
+      const isAllowed = allowedOrigins.includes(cleanOrigin) || 
+                        cleanOrigin.endsWith(".vercel.app") ||
+                        /^http:\/\/localhost:\d+$/.test(cleanOrigin);
+                        
+      if (isAllowed) {
+        callback(null, true);
+      } else {
+        callback(new Error(`CORS policy blocked access from origin ${origin}`));
+      }
+    },
     credentials: true,
   }),
 );

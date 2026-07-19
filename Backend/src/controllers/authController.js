@@ -153,8 +153,14 @@ export const login = async (req, res) => {
 // ================= LOGOUT =================
 
 export const logout = (req, res) => {
+  const isSecure = process.env.NODE_ENV === "production" || 
+                   req.secure || 
+                   req.headers["x-forwarded-proto"] === "https";
+
   res.cookie("jwt", "", {
     httpOnly: true,
+    secure: isSecure,
+    sameSite: isSecure ? "none" : "lax",
     expires: new Date(0),
   });
 
